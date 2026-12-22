@@ -600,31 +600,31 @@ QTableWidget::item:selected {
         </property>
        </widget>
       </item>
-            <item>
-             <widget class="QCheckBox" name="checkBox_visualize_bounded_boxes">
-                <property name="font">
-                 <font>
-                    <family>Arial</family>
-                    <pointsize>12</pointsize>
-                    <underline>false</underline>
-                    <strikeout>false</strikeout>
-                 </font>
-                </property>
-                <property name="checked">
-                 <bool>true</bool>
-                </property>
-                <property name="styleSheet">
-                 <string notr="true">color : rgb(0, 255, 255);
+      <item>
+       <widget class="QCheckBox" name="checkBox_visualize_bounded_boxes">
+        <property name="font">
+         <font>
+          <family>Arial</family>
+          <pointsize>12</pointsize>
+          <underline>false</underline>
+          <strikeout>false</strikeout>
+         </font>
+        </property>
+        <property name="checked">
+         <bool>true</bool>
+        </property>
+        <property name="styleSheet">
+         <string notr="true">color : rgb(0, 255, 255);
 </string>
-                </property>
-                <property name="text">
-                 <string>Visualize Bounded Boxes</string>
-                </property>
-                <property name="shortcut">
-                 <string>B</string>
-                </property>
-             </widget>
-            </item>
+        </property>
+        <property name="text">
+         <string>Visualize Bounded Boxes</string>
+        </property>
+        <property name="shortcut">
+         <string>B</string>
+        </property>
+       </widget>
+      </item>
      </layout>
     </item>
    </layout>

@@ -39,7 +39,6 @@ MainWindow::MainWindow(QWidget *parent) :
     connect(new QShortcut(QKeySequence(Qt::Key_Space), this), &QShortcut::activated, this, [this]() { next_img(); });
     connect(new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_D), this), &QShortcut::activated, this, &MainWindow::remove_img);
     connect(new QShortcut(QKeySequence(Qt::Key_Delete), this), &QShortcut::activated, this, &MainWindow::remove_img);
-
     connect(new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_C), this), &QShortcut::activated, this, &MainWindow::copy_annotations);
     connect(new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_V), this), &QShortcut::activated, this, &MainWindow::paste_annotations);
     connect(new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_0), this), &QShortcut::activated, this, &MainWindow::reset_zoom);
@@ -290,6 +289,8 @@ void MainWindow::init()
     m_lastLabeledImgIndex = -1;
 
     ui->label_image->init();
+    ui->label_image->setVisualizeBoundedBoxes(ui->checkBox_visualize_bounded_boxes->isChecked());
+    ui->label_image->m_bVisualizeClassName = ui->checkBox_visualize_class_name->isChecked();
 
     init_horizontal_slider();
 
@@ -461,7 +462,6 @@ void MainWindow::save_label_data()
 
 void MainWindow::clear_label_data()
 {
-    // ui->label_image->clearAllBoxes();
     ui->label_image->clearVisibleBoxes();
     ui->label_image->showImage();
 }
@@ -534,7 +534,7 @@ void MainWindow::populate_label_table()
     for (int i = 0; i < m_objList.size(); ++i) {
         int nRow = ui->tableWidget_label->rowCount();
         QString qstrLabel = m_objList.at(i);
-        
+
         QColor labelColor = label_img::BOX_COLORS[i % 10];
 
         ui->tableWidget_label->insertRow(nRow);
@@ -552,7 +552,7 @@ void MainWindow::populate_label_table()
 
         ui->label_image->m_drawObjectBoxColor.push_back(labelColor);
     }
-    
+
     ui->label_image->m_objList = m_objList;
     ui->label_image->resetClassVisibility();
     for (int row = 0; row < ui->tableWidget_label->rowCount(); ++row)

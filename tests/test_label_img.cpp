@@ -539,6 +539,143 @@ private slots:
         QCOMPARE(widget.undo(), true);
         QCOMPARE(widget.m_objBoundingBoxes.size(), 1);
     }
+
+    // ── class and box visibility ─────────────────────────────────
+    void classVisibility_defaultsToVisible()
+    {
+        label_img widget;
+        widget.resize(640, 480);
+        widget.init();
+        widget.m_objList = {"cat", "dog"};
+        widget.resetClassVisibility();
+
+        QVERIFY(widget.m_bVisualizeBoundedBoxes);
+        QVERIFY(widget.isClassVisible(0));
+        QVERIFY(widget.isClassVisible(1));
+        QVERIFY(widget.isClassVisible(5)); // unknown label remains visible
+        QVERIFY(!widget.isClassVisible(-1));
+    }
+    void classVisibility_setAndReset()
+    {
+        label_img widget;
+        widget.resize(640, 480);
+        widget.init();
+        widget.m_objList = {"cat", "dog"};
+        widget.resetClassVisibility();
+
+        widget.setClassVisible(1, false);
+        QVERIFY(widget.isClassVisible(0));
+        QVERIFY(!widget.isClassVisible(1));
+
+        widget.resetClassVisibility();
+        QVERIFY(widget.isClassVisible(1));
+    }
+    void findBoxUnderCursor_skipsHiddenClass()
+    {
+        label_img widget;
+        widget.resize(640, 480);
+        widget.init();
+        widget.m_objList = {"cat", "dog"};
+        widget.resetClassVisibility();
+
+        ObjectLabelingBox catBox;
+        catBox.label = 0;
+        catBox.box = QRectF(0.1, 0.1, 0.2, 0.2);
+        widget.m_objBoundingBoxes.append(catBox);
+
+        ObjectLabelingBox dogBox;
+        dogBox.label = 1;
+        dogBox.box = QRectF(0.5, 0.5, 0.2, 0.2);
+        widget.m_objBoundingBoxes.append(dogBox);
+
+        QCOMPARE(widget.findBoxUnderCursor(QPointF(0.6, 0.6)), 1);
+
+        widget.setClassVisible(1, false);
+        QCOMPARE(widget.findBoxUnderCursor(QPointF(0.6, 0.6)), -1);
+        QCOMPARE(widget.findBoxUnderCursor(QPointF(0.2, 0.2)), 0);
+
+        widget.setVisualizeBoundedBoxes(false);
+        QCOMPARE(widget.findBoxUnderCursor(QPointF(0.2, 0.2)), -1);
+    }
+    void clearVisibleBoxes_removesOnlyVisibleClasses()
+    {
+        label_img widget;
+        widget.resize(640, 480);
+        widget.init();
+        widget.m_objList = {"cat", "dog"};
+        widget.resetClassVisibility();
+
+        ObjectLabelingBox catBox1;
+        catBox1.label = 0;
+        catBox1.box = QRectF(0.1, 0.1, 0.2, 0.2);
+        widget.m_objBoundingBoxes.append(catBox1);
+
+        ObjectLabelingBox dogBox;
+        dogBox.label = 1;
+        dogBox.box = QRectF(0.3, 0.3, 0.2, 0.2);
+        widget.m_objBoundingBoxes.append(dogBox);
+
+        ObjectLabelingBox catBox2;
+        catBox2.label = 0;
+        catBox2.box = QRectF(0.5, 0.5, 0.2, 0.2);
+        widget.m_objBoundingBoxes.append(catBox2);
+
+        widget.setClassVisible(1, false);
+        widget.clearVisibleBoxes();
+
+        QCOMPARE(widget.m_objBoundingBoxes.size(), 1);
+        QCOMPARE(widget.m_objBoundingBoxes[0].label, 1);
+
+        // Single undo snapshot restores all boxes; no extra snapshot was pushed
+        QCOMPARE(widget.undo(), true);
+        QCOMPARE(widget.m_objBoundingBoxes.size(), 3);
+        QCOMPARE(widget.undo(), false);
+        QCOMPARE(widget.redo(), true);
+        QCOMPARE(widget.m_objBoundingBoxes.size(), 1);
+    }
+    void clearVisibleBoxes_doesNothingWhenAllHidden()
+    {
+        label_img widget;
+        widget.resize(640, 480);
+        widget.init();
+        widget.m_objList = {"cat"};
+        widget.resetClassVisibility();
+
+        ObjectLabelingBox box;
+        box.label = 0;
+        box.box = QRectF(0.1, 0.1, 0.2, 0.2);
+        widget.m_objBoundingBoxes.append(box);
+
+        widget.setVisualizeBoundedBoxes(false);
+        widget.clearVisibleBoxes();
+
+        QCOMPARE(widget.m_objBoundingBoxes.size(), 1);
+        QCOMPARE(widget.undo(), false); // no state was saved
+    }
+    void clearVisibleBoxes_allVisibleClearsAll()
+    {
+        label_img widget;
+        widget.resize(640, 480);
+        widget.init();
+        widget.m_objList = {"cat", "dog"};
+        widget.resetClassVisibility();
+
+        ObjectLabelingBox catBox;
+        catBox.label = 0;
+        catBox.box = QRectF(0.1, 0.1, 0.2, 0.2);
+        widget.m_objBoundingBoxes.append(catBox);
+
+        ObjectLabelingBox dogBox;
+        dogBox.label = 1;
+        dogBox.box = QRectF(0.5, 0.5, 0.2, 0.2);
+        widget.m_objBoundingBoxes.append(dogBox);
+
+        widget.clearVisibleBoxes();
+        QCOMPARE(widget.m_objBoundingBoxes.size(), 0);
+
+        QCOMPARE(widget.undo(), true);
+        QCOMPARE(widget.m_objBoundingBoxes.size(), 2);
+    }
     void clearUndoHistory_clearsBoth()
     {
         label_img widget;
