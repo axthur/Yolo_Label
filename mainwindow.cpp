@@ -51,6 +51,13 @@ MainWindow::MainWindow(QWidget *parent) :
         "QCheckBox { color: rgb(0, 255, 255); }"
         "QCheckBox::indicator { width: 18px; height: 18px; border: 2px solid rgb(0, 255, 255); background-color: white; border-radius: 3px; }"
         "QCheckBox::indicator:checked { background-color: rgb(0, 255, 255); }");
+    ui->checkBox_retain_zoom->setStyleSheet(ui->checkBox_visualize_bounded_boxes->styleSheet());
+    ui->checkBox_preserve_aspect_ratio->setStyleSheet(ui->checkBox_visualize_bounded_boxes->styleSheet());
+    QSettings displaySettings("YoloLabel", "Session");
+    ui->checkBox_retain_zoom->setChecked(displaySettings.value("retainZoom", true).toBool());
+    ui->checkBox_preserve_aspect_ratio->setChecked(displaySettings.value("preserveAspectRatio", true).toBool());
+    ui->label_image->setRetainZoom(ui->checkBox_retain_zoom->isChecked());
+    ui->label_image->setPreserveAspectRatio(ui->checkBox_preserve_aspect_ratio->isChecked());
 
     m_usageTimerElapsedSeconds = 0;
     m_usageTimer = new QTimer(this);
@@ -291,6 +298,8 @@ void MainWindow::init()
     ui->label_image->init();
     ui->label_image->setVisualizeBoundedBoxes(ui->checkBox_visualize_bounded_boxes->isChecked());
     ui->label_image->m_bVisualizeClassName = ui->checkBox_visualize_class_name->isChecked();
+    ui->label_image->setRetainZoom(ui->checkBox_retain_zoom->isChecked());
+    ui->label_image->setPreserveAspectRatio(ui->checkBox_preserve_aspect_ratio->isChecked());
 
     init_horizontal_slider();
 
@@ -312,6 +321,8 @@ void MainWindow::saveSession()
     s.setValue("imgDir",  m_imgDir);
     s.setValue("objFile", m_objFilePath);
     s.setValue("visualizeBoundedBoxes", ui->checkBox_visualize_bounded_boxes->isChecked());
+    s.setValue("retainZoom", ui->checkBox_retain_zoom->isChecked());
+    s.setValue("preserveAspectRatio", ui->checkBox_preserve_aspect_ratio->isChecked());
 
     QStringList colors;
     for (const QColor &c : ui->label_image->m_drawObjectBoxColor)
@@ -398,7 +409,6 @@ void MainWindow::goto_img(const int fileIndex)
 
     bool bImgOpened;
     ui->label_image->openImage(m_imgList.at(m_imgIndex), bImgOpened);
-    ui->label_image->resetZoom();
 
     ui->label_image->clearUndoHistory();
     ui->label_image->loadLabelData(get_labeling_data(m_imgList.at(m_imgIndex)));
@@ -685,16 +695,19 @@ void MainWindow::open_obj_file(bool& ret)
 void MainWindow::wheelEvent(QWheelEvent *ev)
 {
     QPoint labelPos = ui->label_image->mapFromGlobal(ev->globalPosition().toPoint());
-    bool overImage = ui->label_image->rect().contains(labelPos);
+    bool overImage = ui->label_image->imageDisplayRect().contains(labelPos);
+    bool overLabel = ui->label_image->rect().contains(labelPos);
 
-    if(ev->modifiers() & Qt::ControlModifier && overImage)
+    if(ev->modifiers() & Qt::ControlModifier)
     {
+        if(!overImage) return;
+
         if(ev->angleDelta().y() > 0)
             ui->label_image->zoomIn(labelPos);
         else if(ev->angleDelta().y() < 0)
             ui->label_image->zoomOut(labelPos);
     }
-    else if(overImage)
+    else if(overLabel)
     {
         if(ev->angleDelta().y() > 0)
             prev_img();
@@ -849,6 +862,18 @@ void MainWindow::on_checkBox_visualize_class_name_clicked(bool checked)
 void MainWindow::on_checkBox_visualize_bounded_boxes_clicked(bool checked)
 {
     ui->label_image->setVisualizeBoundedBoxes(checked);
+    saveSession();
+}
+
+void MainWindow::on_checkBox_retain_zoom_clicked(bool checked)
+{
+    ui->label_image->setRetainZoom(checked);
+    saveSession();
+}
+
+void MainWindow::on_checkBox_preserve_aspect_ratio_clicked(bool checked)
+{
+    ui->label_image->setPreserveAspectRatio(checked);
     saveSession();
 }
 

@@ -20,6 +20,7 @@ QColor label_img::BOX_COLORS[10] ={  Qt::green,
 label_img::label_img(QWidget *parent)
     :QLabel(parent)
 {
+    setScaledContents(false);
     init();
 }
 
@@ -30,8 +31,10 @@ void label_img::mouseMoveEvent(QMouseEvent *ev)
         QPoint currentPos = ev->position().toPoint();
         int dx = currentPos.x() - m_panStartWidgetPos.x();
         int dy = currentPos.y() - m_panStartWidgetPos.y();
-        m_panOffset.setX(m_panStartOffset.x() - static_cast<double>(dx) / (m_zoomFactor * this->width()));
-        m_panOffset.setY(m_panStartOffset.y() - static_cast<double>(dy) / (m_zoomFactor * this->height()));
+        QRect display = imageDisplayRect();
+        if (display.isEmpty()) return;
+        m_panOffset.setX(m_panStartOffset.x() - static_cast<double>(dx) / (m_zoomFactor * display.width()));
+        m_panOffset.setY(m_panStartOffset.y() - static_cast<double>(dy) / (m_zoomFactor * display.height()));
         clampPanOffset();
         showImage();
         return;
@@ -85,7 +88,9 @@ void label_img::mouseMoveEvent(QMouseEvent *ev)
 
 void label_img::mousePressEvent(QMouseEvent *ev)
 {
-    setMousePosition(ev->position().toPoint().x(), ev->position().toPoint().y());
+    const QPoint pos = ev->position().toPoint();
+    if (!m_bLabelingStarted && !imageDisplayRect().contains(pos)) return;
+    setMousePosition(pos.x(), pos.y());
 
     if(ev->button() == Qt::LeftButton && (ev->modifiers() & Qt::AltModifier) && !m_bLabelingStarted)
     {
@@ -206,6 +211,8 @@ void label_img::init()
     m_zoomFactor                    = 1.0;
     m_panOffset                     = QPointF(0.0, 0.0);
     m_bPanning                      = false;
+    m_retainZoom                    = true;
+    m_preserveAspectRatio           = true;
 
     QPoint mousePosInUi = this->mapFromGlobal(QCursor::pos());
     bool mouse_is_in_image = QRect(0, 0, this->width(), this->height()).contains(mousePosInUi);
@@ -222,11 +229,14 @@ void label_img::init()
 
 void label_img::setMousePosition(int x, int y)
 {
-    if(x < 0) x = 0;
-    if(y < 0) y = 0;
-
-    if(x >= this->width())   x = this->width() - 1;
-    if(y >= this->height())  y = this->height() - 1;
+    QRect display = imageDisplayRect();
+    if (display.isEmpty())
+    {
+        m_relative_mouse_pos_in_ui = QPointF(0.0, 0.0);
+        return;
+    }
+    x = std::clamp(x, display.left(), display.right());
+    y = std::clamp(y, display.top(), display.bottom());
 
     m_relative_mouse_pos_in_ui = cvtAbsoluteToRelativePoint(QPoint(x, y));
 }
@@ -250,8 +260,9 @@ void label_img::openImage(const QString &qstrImg, bool &ret)
         m_objBoundingBoxes.clear();
 
         m_inputImg          = std::move(img);
-        m_resized_inputImg  = m_inputImg.scaled(this->width(), this->height(),Qt::IgnoreAspectRatio,Qt::SmoothTransformation)
-                .convertToFormat(QImage::Format_RGB888);
+        m_resized_inputImg = QImage();
+        if (!m_retainZoom) resetZoom();
+        else clampPanOffset();
 
         if (m_bLabelingStarted) releaseMouse();
         m_bLabelingStarted  = false;
@@ -273,17 +284,19 @@ void label_img::openImage(const QString &qstrImg, bool &ret)
 void label_img::showImage()
 {
     if(m_inputImg.isNull()) return;
+    QRect display = imageDisplayRect();
+    if (display.isEmpty()) return;
 
-    QImage img;
+    QImage scaled;
 
     if(m_zoomFactor <= 1.0)
     {
-        if(m_resized_inputImg.width() != this->width() || m_resized_inputImg.height() != this->height())
+        if(m_resized_inputImg.size() != display.size())
         {
-            m_resized_inputImg = m_inputImg.scaled(this->width(), this->height(),Qt::IgnoreAspectRatio,Qt::SmoothTransformation)
+            m_resized_inputImg = m_inputImg.scaled(display.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
                     .convertToFormat(QImage::Format_RGB888);
         }
-        img = m_resized_inputImg;
+        scaled = m_resized_inputImg;
     }
     else
     {
@@ -301,13 +314,21 @@ void label_img::showImage()
         visH = std::max(1, std::min(visH, imgH - visY));
 
         QImage cropped = m_inputImg.copy(visX, visY, visW, visH);
-        img = cropped.scaled(this->width(), this->height(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+        scaled = cropped.scaled(display.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
                 .convertToFormat(QImage::Format_RGB888);
     }
 
-    gammaTransform(img);
+    gammaTransform(scaled);
+
+    QImage img(contentsRect().size(), QImage::Format_RGB888);
+    img.fill(QColor(0, 0, 17));
+    QPainter imagePainter(&img);
+    imagePainter.drawImage(display.topLeft() - contentsRect().topLeft(), scaled);
+    imagePainter.end();
 
     QPainter painter(&img);
+    painter.translate(-contentsRect().topLeft());
+    painter.setClipRect(display);
     if (m_bVisualizeBoundedBoxes)
     {
         QFont font = painter.font();
@@ -665,25 +686,28 @@ QRectF label_img::getRelativeRectFromTwoPoints(QPointF p1, QPointF p2)
 QRect label_img::cvtRelativeToAbsoluteRectInUi(QRectF rectF)
 {
     QPoint topLeft = cvtRelativeToAbsolutePoint(rectF.topLeft());
-    int w = static_cast<int>(rectF.width()  * m_zoomFactor * this->width()  + 0.5);
-    int h = static_cast<int>(rectF.height() * m_zoomFactor * this->height() + 0.5);
+    QRect display = imageDisplayRect();
+    int w = static_cast<int>(rectF.width()  * m_zoomFactor * display.width()  + 0.5);
+    int h = static_cast<int>(rectF.height() * m_zoomFactor * display.height() + 0.5);
     return QRect(topLeft.x(), topLeft.y(), w, h);
 }
 
 QPoint label_img::cvtRelativeToAbsolutePoint(QPointF p)
 {
-    double x = (p.x() - m_panOffset.x()) * m_zoomFactor * this->width();
-    double y = (p.y() - m_panOffset.y()) * m_zoomFactor * this->height();
+    QRect display = imageDisplayRect();
+    double x = display.x() + (p.x() - m_panOffset.x()) * m_zoomFactor * display.width();
+    double y = display.y() + (p.y() - m_panOffset.y()) * m_zoomFactor * display.height();
     return QPoint(static_cast<int>(x + 0.5), static_cast<int>(y + 0.5));
 }
 
 QPointF label_img::cvtAbsoluteToRelativePoint(QPoint p)
 {
-    double denom = m_zoomFactor * this->width();
-    if(denom <= 0.0 || this->height() <= 0)
+    QRect display = imageDisplayRect();
+    double denom = m_zoomFactor * display.width();
+    if(denom <= 0.0 || display.height() <= 0)
         return QPointF(0., 0.);
-    double x = m_panOffset.x() + static_cast<double>(p.x()) / denom;
-    double y = m_panOffset.y() + static_cast<double>(p.y()) / (m_zoomFactor * this->height());
+    double x = m_panOffset.x() + static_cast<double>(p.x() - display.x()) / denom;
+    double y = m_panOffset.y() + static_cast<double>(p.y() - display.y()) / (m_zoomFactor * display.height());
     return QPointF(x, y);
 }
 
@@ -700,12 +724,13 @@ void label_img::setContrastGamma(float gamma)
 
 void label_img::wheelEvent(QWheelEvent *ev)
 {
-    if(ev->modifiers() & Qt::ControlModifier)
+    const QPoint pos = ev->position().toPoint();
+    if((ev->modifiers() & Qt::ControlModifier) && imageDisplayRect().contains(pos))
     {
         if(ev->angleDelta().y() > 0)
-            zoomIn(ev->position().toPoint());
+            zoomIn(pos);
         else if(ev->angleDelta().y() < 0)
-            zoomOut(ev->position().toPoint());
+            zoomOut(pos);
         ev->accept();
     }
     else
@@ -717,13 +742,15 @@ void label_img::wheelEvent(QWheelEvent *ev)
 void label_img::zoomIn(QPoint widgetPos)
 {
     if(m_inputImg.isNull()) return;
+    QRect display = imageDisplayRect();
+    if (display.isEmpty()) return;
 
     QPointF relPos = cvtAbsoluteToRelativePoint(widgetPos);
 
     m_zoomFactor = std::min(m_zoomFactor * 1.05, 10.0);
 
-    m_panOffset.setX(relPos.x() - static_cast<double>(widgetPos.x()) / (m_zoomFactor * this->width()));
-    m_panOffset.setY(relPos.y() - static_cast<double>(widgetPos.y()) / (m_zoomFactor * this->height()));
+    m_panOffset.setX(relPos.x() - static_cast<double>(widgetPos.x() - display.x()) / (m_zoomFactor * display.width()));
+    m_panOffset.setY(relPos.y() - static_cast<double>(widgetPos.y() - display.y()) / (m_zoomFactor * display.height()));
 
     clampPanOffset();
     showImage();
@@ -732,6 +759,8 @@ void label_img::zoomIn(QPoint widgetPos)
 void label_img::zoomOut(QPoint widgetPos)
 {
     if(m_inputImg.isNull()) return;
+    QRect display = imageDisplayRect();
+    if (display.isEmpty()) return;
 
     QPointF relPos = cvtAbsoluteToRelativePoint(widgetPos);
 
@@ -744,8 +773,8 @@ void label_img::zoomOut(QPoint widgetPos)
     }
     else
     {
-        m_panOffset.setX(relPos.x() - static_cast<double>(widgetPos.x()) / (m_zoomFactor * this->width()));
-        m_panOffset.setY(relPos.y() - static_cast<double>(widgetPos.y()) / (m_zoomFactor * this->height()));
+        m_panOffset.setX(relPos.x() - static_cast<double>(widgetPos.x() - display.x()) / (m_zoomFactor * display.width()));
+        m_panOffset.setY(relPos.y() - static_cast<double>(widgetPos.y() - display.y()) / (m_zoomFactor * display.height()));
         clampPanOffset();
     }
 
@@ -756,6 +785,34 @@ void label_img::resetZoom()
 {
     m_zoomFactor = 1.0;
     m_panOffset = QPointF(0.0, 0.0);
+    showImage();
+}
+
+void label_img::setRetainZoom(bool retain)
+{
+    m_retainZoom = retain;
+}
+
+void label_img::setPreserveAspectRatio(bool preserve)
+{
+    m_preserveAspectRatio = preserve;
+    m_resized_inputImg = QImage();
+    showImage();
+}
+
+QRect label_img::imageDisplayRect() const
+{
+    QRect area = contentsRect();
+    if (!m_preserveAspectRatio || m_inputImg.isNull() || area.isEmpty()) return area;
+    QSize fitted = m_inputImg.size().scaled(area.size(), Qt::KeepAspectRatio);
+    return QRect(area.x() + (area.width() - fitted.width()) / 2,
+                 area.y() + (area.height() - fitted.height()) / 2,
+                 fitted.width(), fitted.height());
+}
+
+void label_img::resizeEvent(QResizeEvent *ev)
+{
+    QLabel::resizeEvent(ev);
     showImage();
 }
 

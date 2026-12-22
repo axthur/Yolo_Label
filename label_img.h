@@ -74,6 +74,9 @@ public:
     void zoomIn(QPoint widgetPos);
     void zoomOut(QPoint widgetPos);
     void resetZoom();
+    void setRetainZoom(bool retain);
+    void setPreserveAspectRatio(bool preserve);
+    QRect imageDisplayRect() const;
 
     QRectF  getRelativeRectFromTwoPoints(QPointF , QPointF);
 
@@ -115,6 +118,8 @@ private:
     double  m_zoomFactor;
     QPointF m_panOffset;
     bool    m_bPanning;
+    bool    m_retainZoom;
+    bool    m_preserveAspectRatio;
     QPoint  m_panStartWidgetPos;
     QPointF m_panStartOffset;
 
@@ -131,6 +136,7 @@ private:
 
 protected:
     void wheelEvent(QWheelEvent *ev) override;
+    void resizeEvent(QResizeEvent *ev) override;
 };
 
 #endif // LABEL_IMG_H

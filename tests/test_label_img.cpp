@@ -857,6 +857,72 @@ private slots:
     }
 
     // ── zoomIn / zoomOut / resetZoom ─────────────────────────────
+    void preserveAspectRatio_keepsImageAndBoxesAligned()
+    {
+        label_img widget;
+        widget.resize(640, 480);
+        widget.init();
+        QTemporaryDir tmpDir;
+        QVERIFY(tmpDir.isValid());
+        QString imgPath = tmpDir.path() + "/wide.png";
+        QImage source(400, 100, QImage::Format_RGB888);
+        source.fill(Qt::blue);
+        QVERIFY(source.save(imgPath));
+        bool opened = false;
+        widget.openImage(imgPath, opened);
+        QVERIFY(opened);
+        widget.setContrastGamma(1.0);
+
+        widget.setPreserveAspectRatio(true);
+        QCOMPARE(widget.imageDisplayRect(), QRect(0, 160, 640, 160));
+        QCOMPARE(widget.cvtRelativeToAbsolutePoint(QPointF(0.5, 0.5)), QPoint(320, 240));
+        QCOMPARE(widget.cvtAbsoluteToRelativePoint(QPoint(320, 200)), QPointF(0.5, 0.25));
+        widget.showImage();
+        QCOMPARE(widget.pixmap().toImage().pixelColor(320, 80), QColor(0, 0, 17));
+        QCOMPARE(widget.pixmap().toImage().pixelColor(320, 240), QColor(Qt::blue));
+
+        widget.zoomIn(QPoint(320, 240));
+        QPoint zoomed = widget.cvtRelativeToAbsolutePoint(QPointF(0.5, 0.5));
+        QCOMPARE(zoomed, QPoint(320, 240));
+        QCOMPARE(widget.imageDisplayRect(), QRect(0, 160, 640, 160));
+        widget.resize(800, 400);
+        QCOMPARE(widget.imageDisplayRect(), QRect(0, 100, 800, 200));
+        QCOMPARE(widget.cvtRelativeToAbsolutePoint(QPointF(0.5, 0.5)), QPoint(400, 200));
+
+        widget.setPreserveAspectRatio(false);
+        QCOMPARE(widget.imageDisplayRect(), QRect(0, 0, 800, 400));
+    }
+
+    void retainZoom_keepsScaleAndPositionAcrossImages()
+    {
+        label_img widget;
+        widget.resize(640, 480);
+        widget.init();
+        QTemporaryDir tmpDir;
+        QVERIFY(tmpDir.isValid());
+        QString first = tmpDir.path() + "/first.png";
+        QString second = tmpDir.path() + "/second.png";
+        QImage img(400, 100, QImage::Format_RGB888);
+        img.fill(Qt::blue);
+        QVERIFY(img.save(first));
+        QImage largerImg(800, 200, QImage::Format_RGB888);
+        largerImg.fill(Qt::red);
+        QVERIFY(largerImg.save(second));
+        bool opened = false;
+        widget.openImage(first, opened);
+        QVERIFY(opened);
+        widget.setRetainZoom(true);
+        widget.zoomIn(QPoint(320, 240));
+        QPoint before = widget.cvtRelativeToAbsolutePoint(QPointF(0.5, 0.5));
+        widget.openImage(second, opened);
+        QVERIFY(opened);
+        QCOMPARE(widget.cvtRelativeToAbsolutePoint(QPointF(0.5, 0.5)), before);
+        widget.setRetainZoom(false);
+        widget.openImage(first, opened);
+        QVERIFY(opened);
+        QCOMPARE(widget.cvtRelativeToAbsolutePoint(QPointF(0.5, 0.5)), QPoint(320, 240));
+    }
+
     void resetZoom_resetsValues()
     {
         label_img widget;
@@ -905,6 +971,7 @@ private slots:
         QVERIFY(ret);
 
         // At zoom 1.0, relative (1.0, 1.0) maps to (640, 480)
+        widget.setPreserveAspectRatio(false);
         QPoint before = widget.cvtRelativeToAbsolutePoint(QPointF(1.0, 1.0));
         QCOMPARE(before, QPoint(640, 480));
 

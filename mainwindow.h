@@ -58,6 +58,8 @@ private slots:
 
     void on_checkBox_visualize_bounded_boxes_clicked(bool checked);
     void on_checkBox_visualize_class_name_clicked(bool checked);
+    void on_checkBox_retain_zoom_clicked(bool checked);
+    void on_checkBox_preserve_aspect_ratio_clicked(bool checked);
 
     void on_tableWidget_label_itemChanged(QTableWidgetItem *item);
 
